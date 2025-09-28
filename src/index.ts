@@ -9,6 +9,7 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { loadEnvironmentVariables } from './config/environment.js';
 import { configureServer } from './config/server.js';
+import { getAuthToken, logTokenSource } from './config/auth.js';
 
 // Load environment variables
 loadEnvironmentVariables();
@@ -20,8 +21,11 @@ async function main() {
   try {
     console.error('Starting n8n MCP Server...');
 
+    // Get auth token
+    const authToken = getAuthToken();
+
     // Create and configure the MCP server
-    const server = await configureServer();
+    const server = await configureServer(authToken);
 
     // Set up error handling
     server.onerror = (error: unknown) => console.error('[MCP Error]', error);
@@ -38,6 +42,9 @@ async function main() {
     await server.connect(transport);
 
     console.error('n8n MCP Server running on stdio');
+
+    // Log how the auth token was set
+    logTokenSource(authToken);
   } catch (error) {
     console.error('Failed to start n8n MCP Server:', error);
     process.exit(1);

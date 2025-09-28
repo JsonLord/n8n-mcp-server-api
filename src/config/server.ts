@@ -10,6 +10,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema
 } from '@modelcontextprotocol/sdk/types.js';
+import { authenticateRequest } from './auth.js';
 import { getEnvConfig } from './environment.js';
 import { setupWorkflowTools } from '../tools/workflow/index.js';
 import { setupExecutionTools } from '../tools/execution/index.js';
@@ -24,7 +25,7 @@ import { ToolCallResult } from '../types/index.js';
  * 
  * @returns Configured MCP server instance
  */
-export async function configureServer(): Promise<Server> {
+export async function configureServer(authToken: string): Promise<Server> {
   // Get validated environment configuration
   const envConfig = getEnvConfig();
   
@@ -56,8 +57,8 @@ export async function configureServer(): Promise<Server> {
   );
 
   // Set up all request handlers
-  setupToolListRequestHandler(server);
-  setupToolCallRequestHandler(server);
+  setupToolListRequestHandler(server, authToken);
+  setupToolCallRequestHandler(server, authToken);
   setupResourceHandlers(server, envConfig);
 
   return server;
@@ -68,8 +69,16 @@ export async function configureServer(): Promise<Server> {
  * 
  * @param server MCP server instance
  */
-function setupToolListRequestHandler(server: Server): void {
-  server.setRequestHandler(ListToolsRequestSchema, async () => {
+function setupToolListRequestHandler(server: Server, authToken: string): void {
+  server.setRequestHandler(ListToolsRequestSchema, async (request) => {
+    // Authenticate the request first
+    if (!authenticateRequest(request, authToken)) {
+      return {
+        content: [{ type: 'text', text: 'Unauthorized' }],
+        isError: true,
+      };
+    }
+
     // Combine tools from workflow and execution modules
     const workflowTools = await setupWorkflowTools();
     const executionTools = await setupExecutionTools();
@@ -85,8 +94,16 @@ function setupToolListRequestHandler(server: Server): void {
  * 
  * @param server MCP server instance
  */
-function setupToolCallRequestHandler(server: Server): void {
+function setupToolCallRequestHandler(server: Server, authToken: string): void {
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    // Authenticate the request first
+    if (!authenticateRequest(request, authToken)) {
+      return {
+        content: [{ type: 'text', text: 'Unauthorized' }],
+        isError: true,
+      };
+    }
+
     const toolName = request.params.name;
     const args = request.params.arguments || {};
 
