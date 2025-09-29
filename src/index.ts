@@ -7,7 +7,7 @@
  */
 
 import express from 'express';
-import { SseServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
+import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { loadEnvironmentVariables } from './config/environment.js';
 import { configureServer } from './config/server.js';
 import { authMiddleware } from './config/auth.js';
@@ -37,18 +37,19 @@ async function main() {
 
     // Set up the SSE transport endpoint
     app.get('/v1/mcp', async (req, res) => {
-      const transport = new SseServerTransport('/v1/mcp/messages', res);
+      const transport = new SSEServerTransport('/v1/mcp/messages', res);
       await server.connect(transport);
       await transport.start();
     });
 
     // Set up the POST endpoint for receiving messages
     app.post('/v1/mcp/messages', async (req, res) => {
-      const transport = server.transports[0] as SseServerTransport | undefined;
-      if (transport) {
+      // The SDK connects a single transport at a time.
+      const transport = server.transport as SSEServerTransport | undefined;
+      if (transport && transport.handlePostMessage) {
         await transport.handlePostMessage(req, res);
       } else {
-        res.status(404).send('No active SSE transport found');
+        res.status(404).send('No active or compatible SSE transport found');
       }
     });
 
