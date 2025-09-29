@@ -18,6 +18,7 @@ export const ENV_VARS = {
   N8N_WEBHOOK_USERNAME: 'N8N_WEBHOOK_USERNAME',
   N8N_WEBHOOK_PASSWORD: 'N8N_WEBHOOK_PASSWORD',
   DEBUG: 'DEBUG',
+  AUTH_TOKEN: 'AUTH_TOKEN',
 };
 
 // Interface for validated environment variables
@@ -27,6 +28,7 @@ export interface EnvConfig {
   n8nWebhookUsername?: string; // Made optional
   n8nWebhookPassword?: string; // Made optional
   debug: boolean;
+  authToken: string;
 }
 
 /**
@@ -37,14 +39,16 @@ export function loadEnvironmentVariables(): void {
     N8N_API_URL,
     N8N_API_KEY,
     N8N_WEBHOOK_USERNAME,
-    N8N_WEBHOOK_PASSWORD
+    N8N_WEBHOOK_PASSWORD,
+    AUTH_TOKEN,
   } = process.env;
 
   if (
     !N8N_API_URL &&
     !N8N_API_KEY &&
     !N8N_WEBHOOK_USERNAME &&
-    !N8N_WEBHOOK_PASSWORD
+    !N8N_WEBHOOK_PASSWORD &&
+    !AUTH_TOKEN
   ) {
     const projectRoot = findConfig('package.json');
     if (projectRoot) {
@@ -56,7 +60,7 @@ export function loadEnvironmentVariables(): void {
 
 /**
  * Validate and retrieve required environment variables
- * 
+ *
  * @returns Validated environment configuration
  * @throws {McpError} If required environment variables are missing
  */
@@ -66,8 +70,16 @@ export function getEnvConfig(): EnvConfig {
   const n8nWebhookUsername = process.env[ENV_VARS.N8N_WEBHOOK_USERNAME];
   const n8nWebhookPassword = process.env[ENV_VARS.N8N_WEBHOOK_PASSWORD];
   const debug = process.env[ENV_VARS.DEBUG]?.toLowerCase() === 'true';
+  const authToken = process.env[ENV_VARS.AUTH_TOKEN];
 
   // Validate required core environment variables
+  if (!authToken) {
+    throw new McpError(
+      ErrorCode.InitializationError,
+      `Missing required environment variable: ${ENV_VARS.AUTH_TOKEN}`
+    );
+  }
+
   if (!n8nApiUrl) {
     throw new McpError(
       ErrorCode.InitializationError,
@@ -101,5 +113,6 @@ export function getEnvConfig(): EnvConfig {
     n8nWebhookUsername: n8nWebhookUsername || undefined, // Ensure undefined if empty
     n8nWebhookPassword: n8nWebhookPassword || undefined, // Ensure undefined if empty
     debug,
+    authToken,
   };
 }

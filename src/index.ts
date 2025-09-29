@@ -6,12 +6,16 @@
  * which allows AI assistants to interact with n8n workflows through the MCP protocol.
  */
 
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import express from 'express';
+import { SseServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { loadEnvironmentVariables } from './config/environment.js';
 import { configureServer } from './config/server.js';
+import { authMiddleware } from './config/auth.js';
 
 // Load environment variables
 loadEnvironmentVariables();
+
+const PORT = process.env.PORT || 8000;
 
 /**
  * Main function to start the n8n MCP Server
@@ -22,22 +26,46 @@ async function main() {
 
     // Create and configure the MCP server
     const server = await configureServer();
-
-    // Set up error handling
     server.onerror = (error: unknown) => console.error('[MCP Error]', error);
+
+    // Create an Express app
+    const app = express();
+
+    // Apply the authentication middleware to all routes
+    app.use(authMiddleware);
+    app.use(express.json());
+
+    // Set up the SSE transport endpoint
+    app.get('/v1/mcp', async (req, res) => {
+      const transport = new SseServerTransport('/v1/mcp/messages', res);
+      await server.connect(transport);
+      await transport.start();
+    });
+
+    // Set up the POST endpoint for receiving messages
+    app.post('/v1/mcp/messages', async (req, res) => {
+      const transport = server.transports[0] as SseServerTransport | undefined;
+      if (transport) {
+        await transport.handlePostMessage(req, res);
+      } else {
+        res.status(404).send('No active SSE transport found');
+      }
+    });
+
+    // Start the server
+    const httpServer = app.listen(PORT, () => {
+      console.error(`n8n MCP Server running on http://localhost:${PORT}`);
+    });
 
     // Set up clean shutdown
     process.on('SIGINT', async () => {
       console.error('Shutting down n8n MCP Server...');
       await server.close();
-      process.exit(0);
+      httpServer.close(() => {
+        console.error('Server shut down.');
+        process.exit(0);
+      });
     });
-
-    // Connect to the server transport (stdio)
-    const transport = new StdioServerTransport();
-    await server.connect(transport);
-
-    console.error('n8n MCP Server running on stdio');
   } catch (error) {
     console.error('Failed to start n8n MCP Server:', error);
     process.exit(1);
